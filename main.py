@@ -1,9 +1,9 @@
-
 import pandas as pd
 
 from data_loader import load_ratings, load_movies
 from evaluation import split_ratings, run_comparison
 from item_based_cf import ItemBasedCF
+from visualize import generate_all_charts
 
 
 def main():
@@ -19,9 +19,15 @@ def main():
     ratings = load_ratings("csv/ratings_cleaned.csv")
     movies = load_movies("csv/movies_cleaned.csv")
 
-    print("Total ratings:", len(ratings))
-    print("Total users:", ratings["user_id"].nunique())
-    print("Total movies:", ratings["movie_id"].nunique())
+    num_ratings = len(ratings)
+    num_users = ratings["user_id"].nunique()
+    num_movies = ratings["movie_id"].nunique()
+    sparsity = (1 - num_ratings / (num_users * num_movies)) * 100
+
+    print("Total ratings:", num_ratings)
+    print("Total users:", num_users)
+    print("Total movies:", num_movies)
+    print(f"Rating Matrix Sparsity: {sparsity:.2f}%")
 
     # 2. Split training and testing data
     print("\n2. Splitting training and testing data...")
@@ -63,35 +69,72 @@ def main():
 
     model = ItemBasedCF(train_matrix)
 
-    print("Similarity matrix shape:",
-          model.item_similarity.shape)
+    print("Similarity matrix shape:", model.item_similarity.shape)
 
     # Movie title lookup
     movie_lookup = movies.set_index("movie_id")["title"]
 
-    # 5. Find similar movies
+    # Save a 10x10 sample of the Item-Item Similarity Matrix with movie titles
+    sample_sim = model.item_similarity.iloc[:10, :10].round(4).copy()
+    sample_sim.index = sample_sim.index.map(movie_lookup)
+    sample_sim.columns = sample_sim.columns.map(movie_lookup)
+    sample_sim.index.name = "movie_title"
+    sample_sim.to_csv("item_similarity_matrix_sample.csv")
+
+    # Display sample rating predictions vs actual ratings on the test set
+    sample_test = test_data.head(5).copy()
+    sample_test["predicted_rating"] = model.predict_all(sample_test, k=10)
+    sample_test["predicted_rating"] = sample_test["predicted_rating"].round(3)
+    sample_test["movie_title"] = sample_test["movie_id"].map(movie_lookup)
+
+    print("\nSample Rating Predictions (Actual vs. Predicted):")
+    print(sample_test[["user_id", "movie_title", "rating", "predicted_rating"]].to_string(index=False))
+
+    # 5. Find similar movies (KNN + Cosine Similarity)
     print("\n5. Finding similar movies...")
 
     target_movie_id = 1
+    target_title = movie_lookup.get(target_movie_id, "Unknown")
 
     similar_movies = model.get_similar_movies(
         target_movie_id,
         k=5
     )
 
-    print("\nMovies similar to:",
-          movie_lookup.get(target_movie_id, "Unknown"))
+    print("\nMovies similar to:", target_title)
 
+    similar_results = []
     for movie_id, similarity in similar_movies.items():
-
         title = movie_lookup.get(movie_id, "Unknown")
-
         print(f"{title} | Similarity: {similarity:.4f}")
+        similar_results.append({
+            "target_movie": target_title,
+            "similar_movie_id": movie_id,
+            "similar_movie_title": title,
+            "cosine_similarity": round(similarity, 4)
+        })
+
+    # Save top K similar movies and their cosine similarity scores to CSV
+    pd.DataFrame(similar_results).to_csv(
+        "similar_movies_knn.csv",
+        index=False
+    )
 
     # 6. Generate Top-10 recommendations
     print("\n6. Generating Top-10 recommendations...")
 
     user_id = 1
+
+    # Display movies previously liked by the target user in the training set
+    user_history = (
+        train_data[train_data["user_id"] == user_id]
+        .sort_values(by="rating", ascending=False)
+        .head(5)
+    )
+    print(f"\nTop 5 movies previously liked by User {user_id}:")
+    for row in user_history.itertuples(index=False):
+        title = movie_lookup.get(row.movie_id, "Unknown")
+        print(f"{title} | Actual Rating: {row.rating}")
 
     recommendations = model.recommend_movies(
         user_id=user_id,
@@ -102,9 +145,7 @@ def main():
     recommendation_results = []
 
     for movie_id, predicted_rating in recommendations.items():
-
         title = movie_lookup.get(movie_id, "Unknown")
-
         recommendation_results.append({
             "movie_id": movie_id,
             "movie_title": title,
@@ -127,3 +168,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    generate_all_charts()
