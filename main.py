@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pandas as pd
 
 from data_loader import load_ratings, load_movies
@@ -6,7 +8,15 @@ from item_based_cf import ItemBasedCF
 from visualize import generate_all_charts
 
 
+# Use the folder containing this file as the project root.
+BASE_DIR = Path(__file__).resolve().parent
+CSV_DIR = BASE_DIR / "csv"
+RESULTS_DIR = BASE_DIR / "results"
+
+
 def main():
+    # Create the results folder automatically if it does not exist.
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     print("=" * 60)
     print("ITEM-BASED COLLABORATIVE FILTERING")
@@ -16,8 +26,8 @@ def main():
     # 1. Load cleaned MovieLens 100K datasets
     print("\n1. Loading cleaned datasets...")
 
-    ratings = load_ratings("csv/ratings_cleaned.csv")
-    movies = load_movies("csv/movies_cleaned.csv")
+    ratings = load_ratings(CSV_DIR / "ratings_cleaned.csv")
+    movies = load_movies(CSV_DIR / "movies_cleaned.csv")
 
     num_ratings = len(ratings)
     num_users = ratings["user_id"].nunique()
@@ -54,7 +64,7 @@ def main():
     print(comparison.to_string(index=False))
 
     comparison.to_csv(
-        "model_comparison_results.csv",
+        RESULTS_DIR / "model_comparison_results.csv",
         index=False
     )
 
@@ -79,7 +89,10 @@ def main():
     sample_sim.index = sample_sim.index.map(movie_lookup)
     sample_sim.columns = sample_sim.columns.map(movie_lookup)
     sample_sim.index.name = "movie_title"
-    sample_sim.to_csv("item_similarity_matrix_sample.csv")
+
+    sample_sim.to_csv(
+        RESULTS_DIR / "item_similarity_matrix_sample.csv"
+    )
 
     # Display sample rating predictions vs actual ratings on the test set
     sample_test = test_data.head(5).copy()
@@ -88,7 +101,11 @@ def main():
     sample_test["movie_title"] = sample_test["movie_id"].map(movie_lookup)
 
     print("\nSample Rating Predictions (Actual vs. Predicted):")
-    print(sample_test[["user_id", "movie_title", "rating", "predicted_rating"]].to_string(index=False))
+    print(
+        sample_test[
+            ["user_id", "movie_title", "rating", "predicted_rating"]
+        ].to_string(index=False)
+    )
 
     # 5. Find similar movies (KNN + Cosine Similarity)
     print("\n5. Finding similar movies...")
@@ -107,6 +124,7 @@ def main():
     for movie_id, similarity in similar_movies.items():
         title = movie_lookup.get(movie_id, "Unknown")
         print(f"{title} | Similarity: {similarity:.4f}")
+
         similar_results.append({
             "target_movie": target_title,
             "similar_movie_id": movie_id,
@@ -116,7 +134,7 @@ def main():
 
     # Save top K similar movies and their cosine similarity scores to CSV
     pd.DataFrame(similar_results).to_csv(
-        "similar_movies_knn.csv",
+        RESULTS_DIR / "similar_movies_knn.csv",
         index=False
     )
 
@@ -131,6 +149,7 @@ def main():
         .sort_values(by="rating", ascending=False)
         .head(5)
     )
+
     print(f"\nTop 5 movies previously liked by User {user_id}:")
     for row in user_history.itertuples(index=False):
         title = movie_lookup.get(row.movie_id, "Unknown")
@@ -158,12 +177,12 @@ def main():
     print(recommendation_df.to_string(index=False))
 
     recommendation_df.to_csv(
-        "top_10_recommendations.csv",
+        RESULTS_DIR / "top_10_recommendations.csv",
         index=False
     )
 
     print("\nProject completed successfully!")
-    print("Results saved to CSV files.")
+    print(f"CSV results saved in: {RESULTS_DIR}")
 
 
 if __name__ == "__main__":

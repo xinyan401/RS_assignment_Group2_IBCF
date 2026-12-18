@@ -1,6 +1,13 @@
+from pathlib import Path
+
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
+
+
+# Use the folder containing this file as the project root.
+BASE_DIR = Path(__file__).resolve().parent
+RESULTS_DIR = BASE_DIR / "results"
 
 
 def shorten_title(title, max_len=22):
@@ -12,8 +19,8 @@ def shorten_title(title, max_len=22):
 
 
 def plot_similarity_heatmap(
-    csv_path="item_similarity_matrix_sample.csv",
-    output_path="item_similarity_heatmap.png"
+    csv_path=RESULTS_DIR / "item_similarity_matrix_sample.csv",
+    output_path=RESULTS_DIR / "item_similarity_heatmap.png"
 ):
     """Generate a 10x10 Item-Item Cosine Similarity Heatmap."""
     sim_df = pd.read_csv(csv_path, index_col=0)
@@ -44,49 +51,90 @@ def plot_similarity_heatmap(
     cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
     cbar.set_label("Cosine Similarity", fontsize=10)
 
-    ax.set_title("Item-Item Cosine Similarity Matrix (10x10 Sample)", fontsize=13, pad=14)
+    ax.set_title(
+        "Item-Item Cosine Similarity Matrix (10x10 Sample)",
+        fontsize=13,
+        pad=14
+    )
     plt.tight_layout()
     plt.savefig(output_path, dpi=300, bbox_inches="tight")
     plt.close()
     print(f"Saved: {output_path}")
 
 
+
 def plot_model_comparison(
-    csv_path="model_comparison_results.csv",
-    output_path="model_comparison_chart.png"
+    csv_path=RESULTS_DIR / "model_comparison_results.csv",
+    output_path=RESULTS_DIR / "model_comparison_chart.png"
 ):
     """Generate a grouped bar chart comparing RMSE and MAE across models."""
+
     df = pd.read_csv(csv_path)
 
-    labels = [
-        f"Traditional\n(K={row.K})" if "Traditional" in row.Method else f"KNN-IBCF\n(K={row.K})"
-        for row in df.itertuples(index=False)
-    ]
+    # Remove leading and trailing spaces from column names
+    df.columns = df.columns.str.strip()
+
+    # Generate labels for each model
+    labels = []
+
+    for method, k in zip(df["Method"], df["K"]):
+        if "Traditional" in str(method):
+            labels.append(f"Traditional\n(K={k})")
+        else:
+            labels.append(f"KNN-IBCF\n(K={k})")
 
     x = np.arange(len(labels))
     width = 0.35
 
     fig, ax = plt.subplots(figsize=(8, 5))
-    bars_rmse = ax.bar(x - width / 2, df["RMSE"], width, label="RMSE", color="#2b5c8f")
-    bars_mae = ax.bar(x + width / 2, df["MAE"], width, label="MAE", color="#e07a5f")
+
+    bars_rmse = ax.bar(
+        x - width / 2,
+        df["RMSE"],
+        width,
+        label="RMSE",
+        color="#2b5c8f"
+    )
+
+    bars_mae = ax.bar(
+        x + width / 2,
+        df["MAE"],
+        width,
+        label="MAE",
+        color="#e07a5f"
+    )
 
     # Add exact values on top of each bar
     for bar in bars_rmse:
         height = bar.get_height()
         ax.text(
-            bar.get_x() + bar.get_width() / 2, height + 0.006,
-            f"{height:.4f}", ha="center", va="bottom", fontsize=9
+            bar.get_x() + bar.get_width() / 2,
+            height + 0.006,
+            f"{height:.4f}",
+            ha="center",
+            va="bottom",
+            fontsize=9
         )
 
     for bar in bars_mae:
         height = bar.get_height()
         ax.text(
-            bar.get_x() + bar.get_width() / 2, height + 0.006,
-            f"{height:.4f}", ha="center", va="bottom", fontsize=9
+            bar.get_x() + bar.get_width() / 2,
+            height + 0.006,
+            f"{height:.4f}",
+            ha="center",
+            va="bottom",
+            fontsize=9
         )
 
     ax.set_ylabel("Error (Lower is Better)", fontsize=11)
-    ax.set_title("Model Performance Comparison: RMSE vs. MAE (MovieLens 100K)", fontsize=12, pad=12)
+
+    ax.set_title(
+        "Model Performance Comparison: RMSE vs. MAE (MovieLens 100K)",
+        fontsize=12,
+        pad=12
+    )
+
     ax.set_xticks(x)
     ax.set_xticklabels(labels, fontsize=10)
     ax.set_ylim(0.65, 1.08)
@@ -96,12 +144,13 @@ def plot_model_comparison(
     plt.tight_layout()
     plt.savefig(output_path, dpi=300, bbox_inches="tight")
     plt.close()
+
     print(f"Saved: {output_path}")
 
 
 def plot_similar_movies(
-    csv_path="similar_movies_knn.csv",
-    output_path="similar_movies_knn.png"
+    csv_path=RESULTS_DIR / "similar_movies_knn.csv",
+    output_path=RESULTS_DIR / "similar_movies_knn.png"
 ):
     """Generate a horizontal bar chart for Top-K similar movies."""
     df = pd.read_csv(csv_path)
@@ -121,12 +170,20 @@ def plot_similar_movies(
     for bar in bars:
         width = bar.get_width()
         ax.text(
-            width + 0.008, bar.get_y() + bar.get_height() / 2,
-            f"{width:.4f}", va="center", ha="left", fontsize=9
+            width + 0.008,
+            bar.get_y() + bar.get_height() / 2,
+            f"{width:.4f}",
+            va="center",
+            ha="left",
+            fontsize=9
         )
 
     ax.set_xlabel("Cosine Similarity Score", fontsize=10)
-    ax.set_title(f"Top-5 Movies Most Similar to '{target_movie}' (KNN)", fontsize=12, pad=12)
+    ax.set_title(
+        f"Top-5 Movies Most Similar to '{target_movie}' (KNN)",
+        fontsize=12,
+        pad=12
+    )
     ax.set_xlim(0, max(df["cosine_similarity"]) + 0.12)
     ax.grid(axis="x", linestyle="--", alpha=0.5)
 
@@ -137,9 +194,13 @@ def plot_similar_movies(
 
 
 def generate_all_charts():
+    """Generate all charts using CSV files stored in the results folder."""
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
     plot_similarity_heatmap()
     plot_model_comparison()
     plot_similar_movies()
+
     print("All charts generated successfully!")
 
 
